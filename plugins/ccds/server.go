@@ -97,6 +97,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		err = s.handlePut(rec, r, path)
 	case http.MethodPost:
+		if path == "/uhook/token" {
+			err = s.handleUhookToken(rec, r)
+			break
+		}
 		s.handlePost(rec, r, path)
 	default:
 		// Includes OPTIONS: a web page sending X-Vault-Token cross-origin

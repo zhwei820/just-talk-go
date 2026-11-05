@@ -257,3 +257,33 @@ func TestVault(t *testing.T) {
 }
 
 func itoa(n int) string { return strings.TrimSpace(string(marshal(n))) }
+
+func TestUhookToken(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s, ts := newTestServer(t, "", "")
+	auth := map[string]string{"X-Vault-Token": s.vault.token}
+	jwt := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln"
+
+	if code, _ := do(t, "POST", ts.URL+"/uhook/token", `{"token":"`+jwt+`"}`, nil); code != 401 {
+		t.Fatalf("no vault token: %d", code)
+	}
+	if code, _ := do(t, "POST", ts.URL+"/uhook/token", `{"token":"`+jwt+`"}`,
+		map[string]string{"X-Vault-Token": s.vault.token, "Origin": "https://evil.example"}); code != 403 {
+		t.Fatalf("web origin: %d", code)
+	}
+	if code, _ := do(t, "POST", ts.URL+"/uhook/token", `{"token":"not a jwt"}`, auth); code != 400 {
+		t.Fatalf("bad token: %d", code)
+	}
+	if code, body := do(t, "POST", ts.URL+"/uhook/token", `{"token":"`+jwt+`"}`, auth); code != 200 {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	file := filepath.Join(home, ".config", "uhook", "token")
+	got, err := os.ReadFile(file)
+	if err != nil || string(got) != jwt {
+		t.Fatalf("file = %q, %v", got, err)
+	}
+	if fi, _ := os.Stat(file); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %v", fi.Mode())
+	}
+}
