@@ -138,7 +138,7 @@ aliyun_access_key_id = "<AccessKey ID>"
 aliyun_access_key_secret = "<AccessKey Secret>"
 ```
 
-本地识别（sherpa-onnx + SenseVoice，免费、不联网；松开热键后整段识别，没有中间结果；`hotwords` 不生效）。先下载模型（约 240 MB，国内可把 `huggingface.co` 换成 `hf-mirror.com`）：
+本地识别（sherpa-onnx + SenseVoice，免费、不联网；松开热键后整段识别，没有中间结果；`hotwords` 不生效）。模型目录缺文件时，启动后会自动下载（约 240 MB，先试 `huggingface.co`，失败再试 `hf-mirror.com`，进度见日志）；下载完成前录音会提示「本地模型下载中」。网络不通时可手动下载：
 
 ```bash
 d=~/.local/share/just-talk/models/sense-voice && mkdir -p $d
@@ -152,6 +152,8 @@ done
 provider = "sherpa"
 # sherpa_model_dir = "~/.local/share/just-talk/models/sense-voice"
 ```
+
+也可以在 TUI 里把「ASR 引擎」切到 `sherpa`，模型放在别处时填「本地模型目录」（留空用上面的默认目录，自动下载也下到这里）。模型首次录音前加载到内存，常驻约几百 MB。
 
 热词示例：
 

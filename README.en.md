@@ -138,7 +138,7 @@ aliyun_access_key_id = "<AccessKey ID>"
 aliyun_access_key_secret = "<AccessKey Secret>"
 ```
 
-Local recognition (sherpa-onnx + SenseVoice: free and offline; the whole clip is recognized after the hotkey is released, so there are no partial results, and `hotwords` does not apply). Download the model first (about 240 MB; in mainland China you can replace `huggingface.co` with `hf-mirror.com`):
+Local recognition (sherpa-onnx + SenseVoice: free and offline; the whole clip is recognized after the hotkey is released, so there are no partial results, and `hotwords` does not apply). If the model directory is missing files, the model is downloaded automatically after startup (about 240 MB; `huggingface.co` first, then `hf-mirror.com`; progress is shown in the log). Until it finishes, recording reports that the local model is still downloading. Without network access, download it manually:
 
 ```bash
 d=~/.local/share/just-talk/models/sense-voice && mkdir -p $d
@@ -152,6 +152,8 @@ done
 provider = "sherpa"
 # sherpa_model_dir = "~/.local/share/just-talk/models/sense-voice"
 ```
+
+You can also switch "ASR 引擎" (ASR engine) to `sherpa` in the TUI, and set "本地模型目录" (local model directory) if the model lives elsewhere (empty means the default directory above, which is also where the automatic download goes). The model is loaded into memory before the first recording and stays resident (a few hundred MB).
 
 Hotword example:
 

@@ -3,6 +3,7 @@ package voice
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -348,7 +349,7 @@ func (p *VoicePlugin) registerFromConfig(cfg *config.Config) error {
 	p.cfg = cfg
 	if vc.Provider == "sherpa" {
 		go func() {
-			if err := PreloadSherpa(vc.SherpaModelPath(), p.logger); err != nil {
+			if err := PreloadSherpa(vc.SherpaModelPath(), p.logger); err != nil && !errors.Is(err, errSherpaDownloading) {
 				p.logger.Warn("sherpa preload failed", "error", err)
 			}
 		}()

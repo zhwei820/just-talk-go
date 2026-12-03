@@ -3,6 +3,7 @@ package voice
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -85,8 +86,18 @@ func sherpaRecognizerLocked(dir string, logger *slog.Logger) (*sherpa.OfflineRec
 	return r, nil
 }
 
-// PreloadSherpa loads the model ahead of the first recording.
+// PreloadSherpa downloads the model if it is missing, then loads it ahead of
+// the first recording. The download runs outside sherpaShared so it never
+// blocks decoding with an already loaded model.
 func PreloadSherpa(dir string, logger *slog.Logger) error {
+	if !sherpaModelPresent(dir) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		err := downloadSherpaModel(ctx, dir, logger)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
 	sherpaShared.Lock()
 	defer sherpaShared.Unlock()
 	_, err := sherpaRecognizerLocked(dir, logger)
@@ -95,6 +106,15 @@ func PreloadSherpa(dir string, logger *slog.Logger) error {
 
 func (c *SherpaASRClient) Connect(ctx context.Context) error {
 	c.logger.Info("connecting to ASR", "provider", "sherpa")
+	if dir := c.cfg.SherpaModelDir; !sherpaModelPresent(dir) {
+		// Downloading takes minutes; fail this session instead of holding it open.
+		go func() {
+			if err := PreloadSherpa(dir, c.logger); err != nil && !errors.Is(err, errSherpaDownloading) {
+				c.logger.Warn("sherpa preload failed", "error", err)
+			}
+		}()
+		return errSherpaDownloading
+	}
 	if err := PreloadSherpa(c.cfg.SherpaModelDir, c.logger); err != nil {
 		return err
 	}
