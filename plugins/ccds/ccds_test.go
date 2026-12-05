@@ -335,3 +335,64 @@ func TestLANURLsOnlyForUnspecifiedHost(t *testing.T) {
 		}
 	}
 }
+
+func TestMessagesText(t *testing.T) {
+	got := messagesText(json.RawMessage(`[{"type":"text","text":"a"},{"type":"thinking","thinking":"x"},{"type":"tool_use","name":"read","input":{"p":1}},{"type":"tool_result","content":[{"type":"text","text":"r"}],"is_error":true},{"type":"image"}]`))
+	want := "a\n[tool call read: {\"p\":1}]\n[tool error]\nr\n[image omitted]"
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+	msgs, err := anthropicMessages(json.RawMessage(`[{"type":"text","text":"sys"}]`), json.RawMessage(`[{"role":"user","content":"hi"}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sys, prompt, _ := buildPrompt(msgs); sys != "sys" || prompt != "hi" {
+		t.Fatalf("%q %q", sys, prompt)
+	}
+}
+
+func TestMessages(t *testing.T) {
+	_, ts := newTestServer(t, `{"type":"result","is_error":false,"result":"hello","usage":{"input_tokens":1,"output_tokens":2}}`, "k")
+	body := `{"model":"deepseek-chat","system":"be brief","messages":[{"role":"user","content":"hi"}],"tools":[{"name":"x"}]}`
+	if code, _ := do(t, "POST", ts.URL+"/v1/messages", body, map[string]string{"Origin": "https://evil.example", "X-Api-Key": "bad"}); code != 401 {
+		t.Fatalf("bad key: %d", code)
+	}
+	code, out := do(t, "POST", ts.URL+"/v1/messages", body, map[string]string{"Origin": "https://evil.example", "X-Api-Key": "k"})
+	if code != 200 || !strings.Contains(out, `"content":[{"text":"hello","type":"text"}]`) || !strings.Contains(out, `"stop_reason":"end_turn"`) || !strings.Contains(out, `"output_tokens":2`) {
+		t.Fatalf("%d %s", code, out)
+	}
+}
+
+func TestMessagesStream(t *testing.T) {
+	lines := strings.Join([]string{
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hmm"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}}`,
+		`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}}`,
+		`{"type":"result","is_error":false,"usage":{"input_tokens":4,"output_tokens":2}}`,
+	}, "\n")
+	_, ts := newTestServer(t, lines, "")
+	code, out := do(t, "POST", ts.URL+"/v1/messages", `{"messages":[{"role":"user","content":"hi"}],"stream":true}`, nil)
+	if code != 200 {
+		t.Fatalf("%d %s", code, out)
+	}
+	var events []string
+	for _, frame := range strings.Split(strings.TrimSpace(out), "\n\n") {
+		event, data, _ := strings.Cut(frame, "\n")
+		var v struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal([]byte(strings.TrimPrefix(data, "data: ")), &v) != nil || "event: "+v.Type != event {
+			t.Fatalf("bad frame %q", frame)
+		}
+		events = append(events, v.Type)
+	}
+	want := "message_start content_block_start content_block_delta content_block_stop content_block_start content_block_delta content_block_delta content_block_stop message_delta message_stop"
+	if got := strings.Join(events, " "); got != want {
+		t.Fatalf("events:\n%s\n%s", got, out)
+	}
+	for _, w := range []string{`"content_block":{"thinking":"","type":"thinking"},"index":0`, `"delta":{"text":"Hel","type":"text_delta"},"index":1`, `"stop_reason":"end_turn"`, `"input_tokens":4`} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %s in\n%s", w, out)
+		}
+	}
+}

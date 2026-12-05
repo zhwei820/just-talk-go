@@ -136,7 +136,10 @@ func (s *server) checkAuth(r *http.Request) error {
 	if s.cfg.apiKey == "" || fromSameHost(r) {
 		return nil
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.cfg.apiKey)) != 1 {
+	// Bearer for OpenAI clients, x-api-key for Anthropic Messages clients.
+	bearer := subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.cfg.apiKey)) == 1
+	xKey := subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Api-Key")), []byte(s.cfg.apiKey)) == 1
+	if !bearer && !xKey {
 		return &apiError{401, "Authentication Fails, invalid api key", "authentication_error"}
 	}
 	return nil
@@ -269,6 +272,7 @@ type chatRequest struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options"`
 	Input        json.RawMessage `json:"input"`
+	System       json.RawMessage `json:"system"`
 	Instructions json.RawMessage `json:"instructions"`
 }
 
@@ -300,11 +304,13 @@ func (s *server) handlePost(w http.ResponseWriter, r *http.Request, path string)
 		if err := s.checkAuth(r); err != nil {
 			return err
 		}
-		var responses bool
+		var responses, messages bool
 		switch path {
 		case "/chat/completions", "/v1/chat/completions":
 		case "/responses", "/v1/responses":
 			responses = true
+		case "/messages", "/v1/messages":
+			messages = true
 		default:
 			return newAPIError(404, "not found")
 		}
@@ -313,6 +319,9 @@ func (s *server) handlePost(w http.ResponseWriter, r *http.Request, path string)
 		}
 		if responses {
 			return s.handleResponses(w, r, cid, start, req)
+		}
+		if messages {
+			return s.handleMessages(w, r, cid, start, req)
 		}
 
 		reqModel := orDefault(req.Model, "deepseek-chat")
