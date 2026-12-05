@@ -38,7 +38,7 @@ type CCDSConfig struct {
 	Enabled  bool   `toml:"enabled"`
 	Host     string `toml:"host"`
 	Port     int    `toml:"port"`
-	APIKey   string `toml:"api_key"`  // when set, requests need `Authorization: Bearer <key>`
+	APIKey   string `toml:"api_key"`  // when set, requests from other machines need `Authorization: Bearer <key>`
 	Model    string `toml:"model"`    // Claude model behind deepseek-chat
 	Reasoner string `toml:"reasoner"` // Claude model behind deepseek-reasoner
 	Claude   string `toml:"claude"`   // claude executable

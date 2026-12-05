@@ -200,13 +200,13 @@ Claude Code 转 DeepSeek / OpenAI 接口（默认开启，`enabled = false` 关�
 enabled = true
 host = "127.0.0.1"   # 改成 "0.0.0.0" 允许局域网访问
 port = 8888          # 启动时会结束占用该端口的其他进程
-api_key = ""         # 非空时要求 Authorization: Bearer <key>
+api_key = ""         # 非空时其他机器的请求要带 Authorization: Bearer <key>
 model = "sonnet"     # deepseek-chat 对应的 Claude 模型
 reasoner = "opus"    # deepseek-reasoner 对应的 Claude 模型
 ```
 
 - 在 `http://127.0.0.1:8888` 提供 `/chat/completions`（含流式）、`/responses`（仅非流式）和 `/models`，每个请求调用一次本机 `claude -p`，不开放任何工具。
-- 开放局域网访问时务必设置 `api_key`，否则局域网内任何人都能用你的 Claude 账号；`/vault` 和 `/uhook/token` 仍只接受本机访问。
+- 开放局域网访问时务必设置 `api_key`，否则局域网内任何人都能用你的 Claude 账号；本机发起的请求（浏览器页面除外）不校验 `api_key`；`/vault` 和 `/uhook/token` 仍只接受本机访问。
 - `/vault` 只给浏览器扩展存加密后的密码库，数据在 `~/.cc-ds`（`vault_dir`），扩展所需的 token 在 `~/.cc-ds/vault-token`。
 
 ## 更新日志

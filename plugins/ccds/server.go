@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -131,13 +133,40 @@ func (s *server) checkVaultAuth(r *http.Request) error {
 }
 
 func (s *server) checkAuth(r *http.Request) error {
-	if s.cfg.apiKey == "" {
+	if s.cfg.apiKey == "" || fromSameHost(r) {
 		return nil
 	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.cfg.apiKey)) != 1 {
 		return &apiError{401, "Authentication Fails, invalid api key", "authentication_error"}
 	}
 	return nil
+}
+
+// fromSameHost reports whether the client is on this machine: it connected
+// from loopback or from the address it reached us on. Requests carrying an
+// Origin come from a browser page, which must not use the key-less path.
+func fromSameHost(r *http.Request) bool {
+	if r.Header.Get("Origin") != "" {
+		return false
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	remote, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	remote = remote.Unmap()
+	if remote.IsLoopback() {
+		return true
+	}
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	lap, err := netip.ParseAddrPort(local.String())
+	return err == nil && lap.Addr().Unmap() == remote
 }
 
 func (s *server) handlePut(w http.ResponseWriter, r *http.Request, path string) error {

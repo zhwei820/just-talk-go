@@ -1,9 +1,11 @@
 package ccds
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -124,8 +126,11 @@ func TestChatCompletions(t *testing.T) {
 	_, ts := newTestServer(t, `{"type":"result","is_error":false,"result":"你好 <b>","usage":{"input_tokens":1,"output_tokens":2}}`, "k")
 	body := `{"model":"deepseek-chat","messages":[{"role":"user","content":"hi"}]}`
 
-	if code, _ := do(t, "POST", ts.URL+"/chat/completions", body, nil); code != 401 {
-		t.Fatalf("no key: %d", code)
+	if code, _ := do(t, "POST", ts.URL+"/chat/completions", body, nil); code != 200 {
+		t.Fatalf("no key from localhost: %d", code)
+	}
+	if code, _ := do(t, "POST", ts.URL+"/chat/completions", body, map[string]string{"Origin": "https://evil.example"}); code != 401 {
+		t.Fatalf("no key from browser page: %d", code)
 	}
 	auth := map[string]string{"Authorization": "Bearer k"}
 	code, out := do(t, "POST", ts.URL+"/v1/chat/completions/", body, auth)
@@ -285,5 +290,35 @@ func TestUhookToken(t *testing.T) {
 	}
 	if fi, _ := os.Stat(file); fi.Mode().Perm() != 0o600 {
 		t.Fatalf("mode = %v", fi.Mode())
+	}
+}
+
+func TestFromSameHost(t *testing.T) {
+	cases := []struct {
+		remote, local, origin string
+		want                  bool
+	}{
+		{"127.0.0.1:5000", "127.0.0.1:8888", "", true},
+		{"[::1]:5000", "[::1]:8888", "", true},
+		{"192.168.1.10:5000", "192.168.1.10:8888", "", true},
+		{"[::ffff:192.168.1.10]:5000", "192.168.1.10:8888", "", true},
+		{"192.168.1.20:5000", "192.168.1.10:8888", "", false},
+		{"127.0.0.1:5000", "127.0.0.1:8888", "http://localhost:3000", false},
+		{"garbage", "127.0.0.1:8888", "", false},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest("POST", "/responses", nil)
+		r.RemoteAddr = c.remote
+		local, err := net.ResolveTCPAddr("tcp", c.local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, local))
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		if got := fromSameHost(r); got != c.want {
+			t.Errorf("remote=%s local=%s origin=%q: got %v", c.remote, c.local, c.origin, got)
+		}
 	}
 }
