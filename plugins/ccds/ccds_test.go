@@ -322,3 +322,16 @@ func TestFromSameHost(t *testing.T) {
 		}
 	}
 }
+
+func TestLANURLsOnlyForUnspecifiedHost(t *testing.T) {
+	for _, h := range []string{"127.0.0.1", "localhost", "192.168.1.5"} {
+		if got := lanURLs(h, 8888); got != nil {
+			t.Errorf("lanURLs(%q) = %v, want nil", h, got)
+		}
+	}
+	for _, u := range lanURLs("0.0.0.0", 8888) {
+		if !strings.HasPrefix(u, "http://") || !strings.HasSuffix(u, ":8888") || strings.Contains(u, "127.0.0.1") {
+			t.Errorf("unexpected LAN url %q", u)
+		}
+	}
+}

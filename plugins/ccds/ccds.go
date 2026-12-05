@@ -141,7 +141,35 @@ func (p *Plugin) listen(cfg config.CCDSConfig) (*running, error) {
 	p.logger.Info("ccds listening", "url", "http://"+addr,
 		"deepseek-chat", cfg.Model, "deepseek-reasoner", cfg.Reasoner,
 		"vault", v.file(), "token", v.tokenFile())
+	if urls := lanURLs(cfg.Host, cfg.Port); len(urls) > 0 {
+		p.logger.Info("ccds LAN access", "urls", strings.Join(urls, " "))
+	}
 	return &running{srv: srv, workdir: workdir}, nil
+}
+
+// lanURLs lists the IPv4 URLs other machines can reach when host listens on
+// all interfaces; nil for a specific host.
+func lanURLs(host string, port int) []string {
+	if ip := net.ParseIP(host); host != "" && (ip == nil || !ip.IsUnspecified()) {
+		return nil
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var urls []string
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip4 := ipn.IP.To4()
+		if ip4 == nil || ip4.IsLoopback() || ip4.IsLinkLocalUnicast() {
+			continue
+		}
+		urls = append(urls, "http://"+net.JoinHostPort(ip4.String(), strconv.Itoa(port)))
+	}
+	return urls
 }
 
 func expandHome(path string) (string, error) {
