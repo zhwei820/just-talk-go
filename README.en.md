@@ -198,6 +198,7 @@ Claude Code as a DeepSeek / OpenAI API (on by default; `enabled = false` turns i
 ```toml
 [ccds]
 enabled = true
+host = "127.0.0.1"   # set to "0.0.0.0" to allow LAN access
 port = 8888          # other processes listening on this port are killed at startup
 api_key = ""         # when set, requests need Authorization: Bearer <key>
 model = "sonnet"     # Claude model behind deepseek-chat
@@ -205,6 +206,7 @@ reasoner = "opus"    # Claude model behind deepseek-reasoner
 ```
 
 - Serves `/chat/completions` (streaming included), `/responses` (non-streaming only) and `/models` on `http://127.0.0.1:8888`; each request runs the local `claude -p` once with all tools disabled.
+- When exposing it to the LAN, always set `api_key`, otherwise anyone on the network can use your Claude account; `/vault` and `/uhook/token` still accept local requests only.
 - `/vault` stores only the browser extension's encrypted vault, under `~/.cc-ds` (`vault_dir`); the extension's token is in `~/.cc-ds/vault-token`.
 
 ## Changelog
