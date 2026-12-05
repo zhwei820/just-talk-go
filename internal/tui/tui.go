@@ -8,6 +8,7 @@ import (
 
 	"github.com/c/just-talk-go/config"
 	"github.com/c/just-talk-go/hotkey"
+	"github.com/c/just-talk-go/plugins/ccds"
 	"github.com/c/just-talk-go/plugins/presence"
 	"github.com/c/just-talk-go/plugins/voice"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -347,6 +348,9 @@ func (m *Model) View() string {
 	b.WriteString("  " + m.renderVoiceStatus() + "\n")
 	if line := renderPresenceStatus(); line != "" {
 		b.WriteString("  " + line + "\n")
+	}
+	if urls := ccds.TUILANURLs(); len(urls) > 0 {
+		b.WriteString("  ccds 局域网：" + vStyle.Render(strings.Join(urls, "  ")) + "\n")
 	}
 	if m.showLogs {
 		b.WriteString("\n" + lStyle.Render("── 日志 (l 展开) ──") + "\n")

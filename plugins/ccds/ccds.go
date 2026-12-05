@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -26,6 +27,25 @@ type Plugin struct {
 	logger *slog.Logger
 	cfg    config.CCDSConfig
 	reload chan config.CCDSConfig
+}
+
+var (
+	tuiLANMu   sync.Mutex
+	tuiLANURLs []string
+)
+
+// TUILANURLs returns the LAN URLs of the running server; empty unless it
+// listens on all interfaces.
+func TUILANURLs() []string {
+	tuiLANMu.Lock()
+	defer tuiLANMu.Unlock()
+	return tuiLANURLs
+}
+
+func setTUILANURLs(urls []string) {
+	tuiLANMu.Lock()
+	defer tuiLANMu.Unlock()
+	tuiLANURLs = urls
 }
 
 func NewCCDSPlugin() *Plugin {
@@ -91,6 +111,7 @@ func (r *running) shutdown() {
 
 // serve returns nil when disabled or when the server could not start.
 func (p *Plugin) serve(cfg config.CCDSConfig) *running {
+	setTUILANURLs(nil)
 	if !cfg.Enabled {
 		return nil
 	}
@@ -143,6 +164,7 @@ func (p *Plugin) listen(cfg config.CCDSConfig) (*running, error) {
 		"vault", v.file(), "token", v.tokenFile())
 	if urls := lanURLs(cfg.Host, cfg.Port); len(urls) > 0 {
 		p.logger.Info("ccds LAN access", "urls", strings.Join(urls, " "))
+		setTUILANURLs(urls)
 	}
 	return &running{srv: srv, workdir: workdir}, nil
 }
