@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -103,6 +105,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = s.handleUhookToken(rec, r)
 			break
 		}
+		if path == "/zhihu/cookie" {
+			err = s.handleZhihuCookie(rec, r)
+			break
+		}
 		s.handlePost(rec, r, path)
 	default:
 		// Includes OPTIONS: a web page sending X-Vault-Token cross-origin
@@ -112,6 +118,49 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(rec, err)
 	}
+}
+
+// handleZhihuCookie stores the www.zhihu.com Cookie header the browser
+// extension reads with chrome.cookies (z_c0 is HttpOnly), so local scripts
+// can call zhihu as the logged-in user.
+func (s *server) handleZhihuCookie(w http.ResponseWriter, r *http.Request) error {
+	if err := s.checkVaultAuth(r); err != nil {
+		return err
+	}
+	var req struct {
+		Cookie string `json:"cookie"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, uhookMaxBytes))
+	if err != nil {
+		return newAPIError(400, "read body: "+err.Error())
+	}
+	if json.Unmarshal(raw, &req) != nil || !strings.Contains(req.Cookie, "z_c0=") || strings.ContainsAny(req.Cookie, "\r\n") {
+		return newAPIError(400, "cookie with z_c0 is required")
+	}
+	if err := writeConfigFile("zhihu", "cookie", req.Cookie); err != nil {
+		return err
+	}
+	s.logger.Info("zhihu cookie saved")
+	writeJSON(w, 200, map[string]bool{"ok": true})
+	return nil
+}
+
+// writeConfigFile atomically writes ~/.config/<dir>/<name> with 0600.
+func writeConfigFile(dir, name, content string) error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	d := filepath.Join(home, ".config", dir)
+	if err := os.MkdirAll(d, 0o700); err != nil {
+		return err
+	}
+	file := filepath.Join(d, name)
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
 }
 
 // checkVaultAuth rejects foreign Host headers (DNS rebinding) and any Origin

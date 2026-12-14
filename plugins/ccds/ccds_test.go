@@ -293,6 +293,35 @@ func TestUhookToken(t *testing.T) {
 	}
 }
 
+func TestZhihuCookie(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	s, ts := newTestServer(t, "", "")
+	auth := map[string]string{"X-Vault-Token": s.vault.token}
+	cookie := "_xsrf=abc; z_c0=2|1:0|10:xyz"
+
+	if code, _ := do(t, "POST", ts.URL+"/zhihu/cookie", `{"cookie":"`+cookie+`"}`, nil); code != 401 {
+		t.Fatalf("no vault token: %d", code)
+	}
+	if code, _ := do(t, "POST", ts.URL+"/zhihu/cookie", `{"cookie":"_xsrf=abc"}`, auth); code != 400 {
+		t.Fatalf("missing z_c0: %d", code)
+	}
+	if code, _ := do(t, "POST", ts.URL+"/zhihu/cookie", `{"cookie":"z_c0=a\r\nX-Evil: 1"}`, auth); code != 400 {
+		t.Fatalf("newline: %d", code)
+	}
+	if code, body := do(t, "POST", ts.URL+"/zhihu/cookie", `{"cookie":"`+cookie+`"}`, auth); code != 200 {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	file := filepath.Join(home, ".config", "zhihu", "cookie")
+	got, err := os.ReadFile(file)
+	if err != nil || string(got) != cookie {
+		t.Fatalf("file = %q, %v", got, err)
+	}
+	if fi, _ := os.Stat(file); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %v", fi.Mode())
+	}
+}
+
 func TestFromSameHost(t *testing.T) {
 	cases := []struct {
 		remote, local, origin string

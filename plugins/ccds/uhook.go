@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 )
 
@@ -38,18 +36,5 @@ func (s *server) handleUhookToken(w http.ResponseWriter, r *http.Request) error 
 }
 
 func writeUhookToken(token string) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	dir := filepath.Join(home, ".config", "uhook")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	file := filepath.Join(dir, "token")
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, []byte(token), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
+	return writeConfigFile("uhook", "token", token)
 }
