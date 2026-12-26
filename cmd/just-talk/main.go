@@ -17,6 +17,7 @@ import (
 	"github.com/c/just-talk-go/internal/tui"
 	"github.com/c/just-talk-go/plugins"
 	"github.com/c/just-talk-go/plugins/ccds"
+	"github.com/c/just-talk-go/plugins/displaysleep"
 	"github.com/c/just-talk-go/plugins/overlay"
 	"github.com/c/just-talk-go/plugins/presence"
 	"github.com/c/just-talk-go/plugins/screenshot"
@@ -123,6 +124,7 @@ func main() {
 	eng.LoadPlugin(overlay.NewOverlayPlugin())
 	eng.LoadPlugin(screenshot.NewScreenshotPlugin())
 	eng.LoadPlugin(presence.NewPresencePlugin())
+	eng.LoadPlugin(displaysleep.NewDisplaySleepPlugin())
 	eng.LoadPlugin(ccds.NewCCDSPlugin())
 	if p := config.FindConfig(); p != "" {
 		fmt.Println("p",p)

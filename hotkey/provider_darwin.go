@@ -45,6 +45,45 @@ package hotkey
 // 	pthread_mutex_unlock(&bridge_mutex);
 // }
 //
+// // ---- Suppressed combos ----
+// // Per keycode, a bitset over the 16 modifier combinations to swallow.
+// // Written on registration, read on the event tap thread.
+// static uint16_t suppress_combos[128];
+// // Keys whose key-down was swallowed; only the event tap thread uses it.
+// static bool suppress_down[128];
+//
+// static uint16_t suppress_bit(CGEventFlags fl) {
+// 	int i = 0;
+// 	if (fl & kCGEventFlagMaskControl)   i |= 1;
+// 	if (fl & kCGEventFlagMaskAlternate) i |= 2;
+// 	if (fl & kCGEventFlagMaskShift)     i |= 4;
+// 	if (fl & kCGEventFlagMaskCommand)   i |= 8;
+// 	return (uint16_t)(1u << i);
+// }
+//
+// static void darwin_set_suppress(uint16_t kc, uint64_t flags, int on) {
+// 	if (kc >= 128) return;
+// 	uint16_t bit = suppress_bit((CGEventFlags)flags);
+// 	if (on) __atomic_fetch_or(&suppress_combos[kc], bit, __ATOMIC_RELAXED);
+// 	else    __atomic_fetch_and(&suppress_combos[kc], (uint16_t)~bit, __ATOMIC_RELAXED);
+// }
+//
+// // The key-up is swallowed whenever its key-down was, even if the modifiers
+// // were released first; otherwise apps would see a key-up without a key-down.
+// static bool should_suppress(CGEventType type, CGKeyCode kc, CGEventFlags fl) {
+// 	if (kc >= 128) return false;
+// 	if (type == kCGEventKeyDown) {
+// 		uint16_t combos = __atomic_load_n(&suppress_combos[kc], __ATOMIC_RELAXED);
+// 		suppress_down[kc] = (combos & suppress_bit(fl)) != 0;
+// 		return suppress_down[kc];
+// 	}
+// 	if (type == kCGEventKeyUp && suppress_down[kc]) {
+// 		suppress_down[kc] = false;
+// 		return true;
+// 	}
+// 	return false;
+// }
+//
 // // ---- CGEventTap callback ----
 // static CGEventRef cg_event_cb(CGEventTapProxy proxy, CGEventType type,
 // 	CGEventRef event, void *refcon) {
@@ -63,7 +102,7 @@ package hotkey
 // 	default: return event;
 // 	}
 // 	bridge_send(&evt);
-// 	return event;
+// 	return should_suppress(type, kc, fl) ? NULL : event;
 // }
 //
 // static CFMachPortRef darwin_create_tap(void) {
@@ -156,6 +195,36 @@ func darwinFlagsToMods(flags C.uint64_t) Modifier {
 	return m
 }
 
+func modsToDarwinFlags(m Modifier) C.uint64_t {
+	var flags C.uint64_t
+	if m&ModCtrl != 0 {
+		flags |= C.kCGEventFlagMaskControl
+	}
+	if m&ModAlt != 0 {
+		flags |= C.kCGEventFlagMaskAlternate
+	}
+	if m&ModShift != 0 {
+		flags |= C.kCGEventFlagMaskShift
+	}
+	if m&ModSuper != 0 {
+		flags |= C.kCGEventFlagMaskCommand
+	}
+	return flags
+}
+
+// setSuppress ignores modifier-only combos: swallowing modifier changes would
+// break every other shortcut.
+func setSuppress(combo Combo, on bool) {
+	if combo.IsModifierOnly() {
+		return
+	}
+	var v C.int
+	if on {
+		v = 1
+	}
+	C.darwin_set_suppress(C.uint16_t(unifiedToDarwinKeyCode(combo.Key)), modsToDarwinFlags(combo.Mods), v)
+}
+
 type darwinProvider struct {
 	mu                   sync.Mutex
 	channels             map[Combo]chan<- Event
@@ -218,6 +287,9 @@ func (p *darwinProvider) RegisterWithOptions(combo Combo, opts RegisterOptions) 
 	} else {
 		p.tracker.Watch(combo, ch)
 	}
+	if opts.Suppress {
+		setSuppress(combo, true)
+	}
 
 	return ch, nil
 }
@@ -231,6 +303,7 @@ func (p *darwinProvider) Unregister(combo Combo) error {
 		return fmt.Errorf("hotkey %s not registered", combo)
 	}
 
+	setSuppress(combo, false)
 	p.tracker.Unwatch(combo)
 	delete(p.activeModifierCombos, combo)
 	close(ch)
@@ -313,6 +386,7 @@ func (p *darwinProvider) Stop() error {
 	for c, ch := range p.channels {
 		close(ch)
 		delete(p.channels, c)
+		setSuppress(c, false)
 		p.tracker.Unwatch(c)
 		delete(p.activeModifierCombos, c)
 	}
